@@ -1,0 +1,22 @@
+
+<resources>
+    <string name="app_name">VisionAssistant3</string>
+
+    <string-array name="languages">
+        <item>Automatic</item>
+        <item>English</item>
+        <item>Telugu</item>
+        <item>Kannada</item>
+        <item>Tamil</item>
+        <item>Hindi</item>
+    </string-array>
+
+    <string-array name="speech_languages">
+        <item>Automatic</item>
+        <item>English</item>
+        <item>Telugu</item>
+        <item>Kannada</item>
+        <item>Tamil</item>
+        <item>Hindi</item>
+    </string-array>
+</resources>

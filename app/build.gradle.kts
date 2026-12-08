@@ -62,13 +62,13 @@ dependencies {
     // TensorFlow Lite - YOLO model
     implementation(libs.tensorflow.lite)
 
-    // Existing ML Kit OCR
+    // ML Kit OCR
     implementation(libs.mlkit.text.recognition)
 
     // ML Kit Translation
     implementation("com.google.mlkit:translate:17.0.3")
 
-    // Tesseract OCR - six-language text recognition
+    // Tesseract OCR
     implementation(
         "cz.adaptech.tesseract4android:tesseract4android:4.9.0"
     )
@@ -86,6 +86,11 @@ dependencies {
     // Lifecycle and Coroutines
     implementation(libs.androidx.lifecycle.runtime.ktx)
     implementation(libs.kotlinx.coroutines.android)
+
+    // Silero Voice Activity Detection
+    implementation(
+        "com.github.gkonovalov.android-vad:silero:2.0.10"
+    )
 
     // Testing
     testImplementation(libs.junit)

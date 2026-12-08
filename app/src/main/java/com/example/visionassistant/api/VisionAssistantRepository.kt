@@ -12,12 +12,8 @@ import okhttp3.RequestBody.Companion.toRequestBody
 
 class VisionAssistantRepository {
 
-    // AUDIO TRANSCRIPTION
     suspend fun transcribeAudio(audioFile: File): TranscriptionResponse {
-        val requestBody = audioFile.asRequestBody(
-            "audio/mp4".toMediaType()
-        )
-
+        val requestBody = audioFile.asRequestBody("audio/mp4".toMediaType())
         val audioPart = MultipartBody.Part.createFormData(
             "file",
             audioFile.name,
@@ -37,7 +33,6 @@ class VisionAssistantRepository {
             ?: throw IOException("Empty transcription response")
     }
 
-    // VOICE COMMAND INTERPRETATION
     suspend fun interpretCommand(
         text: String,
         language: String?
@@ -60,10 +55,11 @@ class VisionAssistantRepository {
             ?: throw IOException("Empty command response")
     }
 
-    // COMBINED YOLO + GROQ SCENE ANALYSIS
-    suspend fun analyzeScene(bitmap: Bitmap): SceneAnalysisResponse {
+    suspend fun analyzeScene(
+        bitmap: Bitmap,
+        language: String
+    ): SceneAnalysisResponse {
 
-        // Compress camera image to JPEG
         val outputStream = ByteArrayOutputStream()
 
         val compressed = bitmap.compress(
@@ -82,19 +78,25 @@ class VisionAssistantRepository {
             throw IOException("Camera image is empty")
         }
 
-        // Prepare multipart image request
-        val requestBody = imageBytes.toRequestBody(
+        val imageRequestBody = imageBytes.toRequestBody(
             "image/jpeg".toMediaType()
         )
 
         val imagePart = MultipartBody.Part.createFormData(
             "file",
             "scene.jpg",
-            requestBody
+            imageRequestBody
         )
 
-        // Send image to FastAPI
-        val response = ApiClient.api.analyzeScene(imagePart)
+        // Send the selected or automatically detected language to FastAPI.
+        val languagePart = language.toRequestBody(
+            "text/plain".toMediaType()
+        )
+
+        val response = ApiClient.api.analyzeScene(
+            imagePart,
+            languagePart
+        )
 
         if (!response.isSuccessful) {
             throw IOException(

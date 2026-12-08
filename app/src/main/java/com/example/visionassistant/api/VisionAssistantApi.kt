@@ -2,6 +2,7 @@
 package com.example.visionassistant.api
 
 import okhttp3.MultipartBody
+import okhttp3.RequestBody
 import retrofit2.Response
 import retrofit2.http.Body
 import retrofit2.http.Multipart
@@ -88,7 +89,8 @@ data class SceneAnalysisResponse(
     val caution: String,
     val spoken_description: String,
     val distance_estimate: Any?,
-    val safety_note: String
+    val safety_note: String,
+    val language: String? = null
 )
 
 // ============================================================
@@ -123,11 +125,12 @@ interface VisionAssistantApi {
     ): Response<DetectionResponse>
 
 
-    // COMBINED YOLO + GROQ SCENE ANALYSIS
+    // MULTILINGUAL YOLO + GROQ SCENE ANALYSIS
 
     @Multipart
     @POST("analyze-scene")
     suspend fun analyzeScene(
-        @Part file: MultipartBody.Part
+        @Part file: MultipartBody.Part,
+        @Part("language") language: RequestBody
     ): Response<SceneAnalysisResponse>
 }

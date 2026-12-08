@@ -297,10 +297,11 @@ class CameraActivity : AppCompatActivity() {
                 bitmap = mirroredBitmap
             }
 
-            val results = detector.detect(bitmap)
-            // Send a separate image copy for cloud scene analysis.
-// Local YOLO detection continues without waiting for the API.
+            // Start cloud analysis immediately without waiting for YOLO.
             maybeAnalyzeScene(bitmap)
+
+// Continue local YOLO detection independently.
+            val results = detector.detect(bitmap)
             val finalBitmapWidth = bitmap.width
             val finalBitmapHeight = bitmap.height
 
@@ -461,7 +462,7 @@ class CameraActivity : AppCompatActivity() {
         lifecycleScope.launch {
             try {
                 val response = withContext(Dispatchers.IO) {
-                    visionRepository.analyzeScene(imageCopy)
+                    visionRepository.analyzeScene(imageCopy, speechLanguageCode)
                 }
 
                 if (!isFinishing && !isDestroyed) {

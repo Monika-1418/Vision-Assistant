@@ -1,5 +1,6 @@
 
 import os
+import asyncio
 import base64
 import json
 from io import BytesIO
@@ -21,7 +22,7 @@ load_dotenv()
 app = FastAPI(
     title="Vision Assistant API",
     description="AI-powered assistive vision backend",
-    version="2.1.0"
+    version="2.2.0"
 )
 
 api_key = os.getenv("GROQ_API_KEY")
@@ -260,7 +261,7 @@ async def home():
     return {
         "message": "Vision Assistant Backend is running!",
         "status": "success",
-        "version": "2.1.0"
+        "version": "2.2.0"
     }
 
 
@@ -410,7 +411,7 @@ Do not claim that a path is safe based only on this image.
 
 # ============================================================
 # OPEN-ENDED MULTILINGUAL SCENE ANALYSIS
-# YOLO + GROQ VISION
+# YOLO + GROQ RUN CONCURRENTLY
 # ============================================================
 
 @app.post("/analyze-scene")
@@ -425,10 +426,6 @@ async def analyze_scene(
 
         image_width, image_height = image.size
 
-        # ----------------------------------------------------
-        # 1. NORMALIZE DETECTED LANGUAGE
-        # ----------------------------------------------------
-
         output_language = normalize_language(language)
 
         print(
@@ -436,16 +433,26 @@ async def analyze_scene(
         )
 
         # ----------------------------------------------------
-        # 2. YOLO OBJECT DETECTION
+        # 1. RESIZE IMAGE FOR FASTER AI PROCESSING
         # ----------------------------------------------------
 
-        yolo_objects = run_yolo_detection(
-            image,
-            confidence_threshold=0.25
+        vision_image = image.copy()
+
+        vision_image.thumbnail((768, 768))
+
+        optimized_stream = BytesIO()
+
+        vision_image.save(
+            optimized_stream,
+            format="JPEG",
+            quality=78,
+            optimize=True
         )
 
+        optimized_bytes = optimized_stream.getvalue()
+
         # ----------------------------------------------------
-        # 3. GROQ MULTILINGUAL SCENE UNDERSTANDING
+        # 2. MULTILINGUAL SCENE PROMPT
         # ----------------------------------------------------
 
         prompt = f"""
@@ -454,28 +461,16 @@ assistive application used by visually impaired people.
 
 IMPORTANT LANGUAGE REQUIREMENT:
 
-Generate ALL human-readable text values in this language:
+Generate ALL human-readable text in:
 {output_language}
 
-This includes:
-- scene_summary
-- object names where naturally translatable
-- visual_evidence
-- caution
-
-Do not return the description in English unless the
-requested language is English.
-
 Use natural, grammatically correct, everyday language.
+
 The response will be spoken aloud using text-to-speech.
 
 Carefully inspect the entire image.
 
-Identify as many clearly visible objects as possible,
-including objects that ordinary fixed-class object detectors
-may not recognize.
-
-Look for:
+Identify clearly visible objects including:
 
 - People and animals
 - Vehicles and bicycles
@@ -490,45 +485,60 @@ Look for:
 - Unusual or unfamiliar visible objects
 - Potential obstacles around a person
 
-Return ONLY a valid JSON object in this structure:
+Return ONLY a valid JSON object:
 
 {{
-    "scene_summary": "Short description in the requested language.",
+    "scene_summary": "Short description in requested language.",
     "objects": [
         {{
-            "name": "Object name in the requested language",
+            "name": "Object name in requested language",
             "position": "left",
-            "visual_evidence": "Visible evidence in the requested language.",
+            "visual_evidence": "Visible evidence in requested language.",
             "potential_obstacle": true,
             "confidence": "high"
         }}
     ],
-    "caution": "Short cautious message in the requested language."
+    "caution": "Short relevant caution in requested language."
 }}
 
 Rules:
 
 1. Report only objects supported by visible image evidence.
 2. Do not invent objects hidden outside the image.
-3. Position must be left, centre, right or uncertain.
-4. Do not claim an object is moving from a single image.
-5. Do not estimate physical distance from image size.
-6. Do not claim a walking path is safe.
-7. Mark potential_obstacle true only if the object could
-   plausibly obstruct movement based on visible evidence.
-8. Use high, medium or low confidence.
-9. Mention uncertainty explicitly.
-10. Keep the description concise and useful when spoken aloud.
-11. Keep JSON property names in English exactly as shown.
-12. Return valid JSON only, without Markdown code fences.
-13. All descriptive text must use {output_language}.
+3. Include up to 8 important visible objects.
+4. Position must be left, centre, right or uncertain.
+5. Do not claim an object is moving from a single image.
+6. Do not estimate physical distance.
+7. Never claim that a walking path is safe.
+8. Mark potential_obstacle true only when supported by evidence.
+9. Use high, medium or low confidence.
+10. Mention uncertainty explicitly.
+11. Keep the description concise and useful when spoken.
+12. Keep JSON property names in English exactly as shown.
+13. Return valid JSON only, without Markdown code fences.
+14. All descriptive text must use {output_language}.
 """
 
-        raw_analysis = await analyze_image_with_groq(
-            image_bytes,
-            file.content_type,
+        # ----------------------------------------------------
+        # 3. RUN YOLO AND GROQ CONCURRENTLY
+        # ----------------------------------------------------
+
+        yolo_task = asyncio.to_thread(
+            run_yolo_detection,
+            image,
+            0.25
+        )
+
+        groq_task = analyze_image_with_groq(
+            optimized_bytes,
+            "image/jpeg",
             prompt,
-            max_tokens=1800
+            max_tokens=750
+        )
+
+        yolo_objects, raw_analysis = await asyncio.gather(
+            yolo_task,
+            groq_task
         )
 
         # ----------------------------------------------------
@@ -568,7 +578,7 @@ Rules:
             scene_analysis = None
 
         # ----------------------------------------------------
-        # 5. FALLBACK IF MODEL DOES NOT RETURN VALID JSON
+        # 5. FALLBACK
         # ----------------------------------------------------
 
         if not isinstance(scene_analysis, dict):
@@ -679,25 +689,14 @@ Rules:
             "image_width": image_width,
             "image_height": image_height,
             "position_reference": "camera image frame",
-
             "scene_summary": scene_summary,
-
             "scene_objects": validated_scene_objects,
-
             "yolo_objects": yolo_objects,
-
             "total_yolo_objects": len(yolo_objects),
-
-            "total_scene_objects": len(
-                validated_scene_objects
-            ),
-
+            "total_scene_objects": len(validated_scene_objects),
             "caution": caution,
-
             "spoken_description": spoken_description,
-
             "distance_estimate": None,
-
             "safety_note": (
                 "This is image-based assistance, not a guarantee "
                 "of obstacle detection or safe navigation. "
